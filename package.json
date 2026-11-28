@@ -1,0 +1,17 @@
+{
+  "name": "kgf-prepaid-automation",
+  "version": "1.0.0",
+  "description": "KGF Prepaid Order Automation — Telegram Bot Engine",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node tests/run_all.js",
+    "bundle": "node scripts/package_clean.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.7",
+    "sqlite3": "^6.0.1",
+    "telegraf": "^4.16.3"
+  }
+}
