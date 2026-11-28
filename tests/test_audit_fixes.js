@@ -246,7 +246,27 @@ async function runAuditFixesTest() {
     const settingsKb = ui.makeAdminSettingsKeyboard({ proxy_enabled: '1' });
     assert.ok(settingsKb.inline_keyboard.flat().some(b => b.callback_data === 'admin_edit_support'), 'Settings keyboard must have Edit Support');
 
-    console.log('✅ ALL 10-GROUP AUDIT FIX CHECKS PASSED!');
+    // v3.2 Check 9: duplicate I Paid guards + no hardcoded import path
+    console.log('🔹 Check 9: duplicate I Paid short-circuits, per-task lock, clean import path...');
+    const botSrc = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
+    const importSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'import_accounts.js'), 'utf8');
+    // pending_review re-tap must short-circuit (no Juspay re-check, no duplicate alert)
+    assert.ok(botSrc.includes("task.status === 'pending_review'"), 'I Paid handler must short-circuit pending_review tasks');
+    // terminal states must never re-verify
+    assert.ok(botSrc.includes("task.status === 'failed' || task.status === 'cancelled' || task.status === 'refunded'"), 'I Paid handler must short-circuit failed/cancelled/refunded tasks');
+    // per-task lock: declared, checked, acquired, released in finally (handler + shared place path)
+    assert.ok(botSrc.includes('this.paidProcessing = new Set()'), 'paidProcessing lock set must be initialised');
+    assert.ok(botSrc.includes('this.paidProcessing.has(taskId)'), 'I Paid handler must check the per-task lock');
+    assert.ok(botSrc.includes('this.paidProcessing.add(taskId)'), 'I Paid handler must acquire the per-task lock');
+    assert.ok(botSrc.includes('this.paidProcessing.delete(taskId)'), 'I Paid handler must release the lock in finally');
+    assert.ok(botSrc.includes('const ownLock = !this.paidProcessing.has(task.task_id)'), 'placeOrderAndCredit must share the per-task lock');
+    assert.ok(botSrc.includes('if (ownLock) this.paidProcessing.delete(task.task_id)'), 'placeOrderAndCredit must release its own lock in finally');
+    // import script must not contain any hardcoded local path
+    assert.ok(!importSrc.includes('C:/') && !importSrc.includes('C:\\'), 'import_accounts.js must not contain a hardcoded Windows path');
+    assert.ok(importSrc.includes('process.argv[2]'), 'import_accounts.js must take the file from a CLI argument');
+    assert.ok(importSrc.includes('Usage: node scripts/import_accounts.js'), 'import_accounts.js must print usage when no file is given');
+
+    console.log('✅ ALL AUDIT FIX CHECKS PASSED!');
   } finally {
     meeshoApi.setProxyUrl(origProxyUrl);
     meeshoApi.setProxyEnabled(origProxyEnabled);

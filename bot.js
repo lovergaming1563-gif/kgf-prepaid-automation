@@ -90,6 +90,8 @@ class KgfPrepaidBot {
     this.getTaskLastAt = new Map(); // userId -> ms of last Get Task attempt
     // Live countdown tickers (fix 11): taskId -> { timer, chatId, messageId, ... }
     this.countdownTimers = new Map();
+    // v3.2: per-task I Paid lock — one I Paid run at a time per task (double-tap race).
+    this.paidProcessing = new Set();
   }
 
   async start() {
@@ -267,6 +269,13 @@ class KgfPrepaidBot {
   // and the admin Retry Order flow, with the same amount/UTR/double-place
   // guards. Returns { success, creditRes?, error? }.
   async placeOrderAndCredit(task) {
+    // v3.2: same per-task lock as the I Paid handler. The handler already
+    // holds it when it calls here (ownLock=false, no double-acquire); admin
+    // Retry / Approve paths acquire it themselves, so no two entry points
+    // can confirm+place+credit the same task concurrently.
+    const ownLock = !this.paidProcessing.has(task.task_id);
+    if (ownLock) this.paidProcessing.add(task.task_id);
+    try {
     if (config.SIMULATE_MODE) {
       const creditRes = await this.db.completeTaskAndCredit(task.task_id, task.order_id, task.utr || null, task.paid_amount ?? null, task.juspay_txn_id || null);
       return { success: creditRes.success, creditRes, error: creditRes.success ? null : creditRes.message };
@@ -298,6 +307,9 @@ class KgfPrepaidBot {
       return { success: false, creditRes, error: creditRes.message };
     }
     return { success: true, creditRes };
+    } finally {
+      if (ownLock) this.paidProcessing.delete(task.task_id);
+    }
   }
 
   // Live countdown ticker (fix 11): edit the task card once a minute with the
@@ -1406,6 +1418,28 @@ ${audit.failure_reason ? `❌ <b>Failure Reason:</b> <code>${audit.failure_reaso
         return ctx.answerCbQuery('✅ Yeh payment pehle hi credit ho chuki hai! Zero double-spend.', { show_alert: true });
       }
 
+      // v3.2: pending_review — payment is held for MANUAL admin review; a
+      // re-tap must NOT re-run the Juspay check or fire a duplicate alert.
+      if (task.status === 'pending_review') {
+        return ctx.answerCbQuery('\u23f3 Yeh payment manual review me hai \u2014 admin check kar raha hai, kripya intezar karein.', { show_alert: true });
+      }
+
+      // v3.2: terminal states — a closed task never re-verifies.
+      if (task.status === 'failed' || task.status === 'cancelled' || task.status === 'refunded') {
+        return ctx.answerCbQuery('\u274c Yeh task close ho chuka hai. Naya task lein.', { show_alert: true });
+      }
+
+      // v3.2: per-task lock. 'paid' means a previous tap already verified the
+      // payment and is mid-flight (order/credit pending), OR order placement
+      // failed and a retry is legitimate \u2014 either way only ONE I Paid run
+      // may proceed per task at a time, so a double-tap can never double-place
+      // or double-credit. Released in finally, so every exit path frees it.
+      if (this.paidProcessing.has(taskId)) {
+        return ctx.answerCbQuery('\u23f3 Payment verify ho rahi hai, kripya wait karein...', { show_alert: true });
+      }
+      this.paidProcessing.add(taskId);
+      try {
+
       await ctx.answerCbQuery('🔍 Payment verify ho rahi hai, kripya wait karein...');
 
       // Real Juspay Verification (Queries api.juspay.in through proxy or uses simulation if SIMULATE_MODE=true)
@@ -1652,6 +1686,9 @@ ${audit.failure_reason ? `❌ <b>Failure Reason:</b> <code>${audit.failure_reaso
         return ctx.reply('❌ Payment confirm nahi ho saki. Account quarantine me bhej diya gaya hai.', {
           reply_markup: ui.makeSubPageKeyboard(false)
         });
+      }
+      } finally {
+        this.paidProcessing.delete(taskId);
       }
     });
 

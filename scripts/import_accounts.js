@@ -1,4 +1,13 @@
 // 16_kgf_prepaid_automation/scripts/import_accounts.js
+// v3.2: the accounts file MUST be passed as a CLI argument. The old hardcoded
+// Windows fallback was removed — and the usage check runs BEFORE requiring
+// '../database', so a no-arg run fails fast with usage even on a clean VPS
+// where `npm install` has not run yet (no sqlite3 crash).
+if (require.main === module && !process.argv[2]) {
+  console.error('Usage: node scripts/import_accounts.js <path-to-accounts-file.txt>');
+  process.exit(1);
+}
+
 const fs = require('fs');
 const readline = require('readline');
 const path = require('path');
@@ -88,7 +97,7 @@ async function importAccountsFile(filePath, campaignId = null) {
 }
 
 if (require.main === module) {
-  const targetFile = process.argv[2] || 'C:/Users/KHAN/Downloads/606722374_vault_2000_250895.txt';
+  const targetFile = process.argv[2];
   importAccountsFile(targetFile).catch(console.error);
 }
 

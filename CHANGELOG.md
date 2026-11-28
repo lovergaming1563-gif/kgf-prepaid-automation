@@ -1,8 +1,54 @@
-# CHANGELOG — KGF Prepaid Automation v3 fixes (v3.1)
+# CHANGELOG — KGF Prepaid Automation v3 fixes (v3.2)
 
 All fixes from the v3 audit + combined Goal Mode prompt, applied on top of the
 v3 build (`16_kgf_prepaid_automation.zip`, 2026-11-28). No `.env`, no `.db`, no
 `node_modules`, no secrets are included in this copy.
+
+## v3.2 — duplicate "I Paid" + hardcoded import path (2026-11-28)
+
+### 1. Duplicate "I Paid" tap hardened — `bot.js`
+- I Paid handler (`task_paid_*`) previously short-circuited ONLY on
+  `status === 'ordered'`. Now it also short-circuits:
+  - `pending_review` → "manual review me hai" reply, NO Juspay re-check and
+    NO duplicate CRITICAL alert (admin Approve/Reject handles it);
+  - `failed` / `cancelled` / `refunded` → closed tasks never re-verify.
+- New per-task lock `this.paidProcessing` (a `Set` of taskIds): only ONE I Paid
+  run may proceed per task at a time, released in `finally` so every exit path
+  (success, failure, early return, throw) frees it. This closes the `paid`
+  race window: after Juspay CHARGED the task is set to `paid` before
+  confirm+place+credit, and a double-tap in that window could previously
+  re-run `placeOrder` (the DB credit guard allows `paid`, by design).
+  A retry after a genuinely failed order placement still works — the lock is
+  per-run, not per-task-forever.
+- The shared `placeOrderAndCredit(task)` path uses the SAME lock
+  (`ownLock` — acquired only when the caller doesn't already hold it), so an
+  admin Retry Order / admin Approve-Review can no longer race a user's
+  I Paid tap on the same task either.
+- Regression guard: `tests/test_audit_fixes.js` Check 9 asserts all of the
+  above statically (short-circuits + lock acquire/release in both places),
+  AND a new behavioural test `tests/test_v32_double_tap_guard.js` (Test 11)
+  drives the real Telegraf handler with a stubbed Telegram client: two
+  CONCURRENT I Paid taps → exactly one credit (wallet ₹49 = ₹39 + ₹10 bonus,
+  2 ledger rows), ordered re-tap keeps the DOUBLE_SPEND alert, pending_review
+  tap sends no re-alert, failed tap short-circuits, and the import script
+  with no argument exits 1 with usage. Suite is now **11/11** (README
+  scorecard updated).
+
+### 2. Hardcoded Windows path removed — `scripts/import_accounts.js`
+- Default `C:/Users/KHAN/Downloads/606722374_vault_2000_250895.txt` removed.
+  The script now REQUIRES the file as a CLI argument and prints usage + exits
+  1 when none is given: `node scripts/import_accounts.js <path-to-accounts-file.txt>`.
+  The usage check runs BEFORE `require('../database')`, so a no-arg run fails
+  fast with usage even on a clean VPS where `npm install` hasn't run yet
+  (previously it crashed with a sqlite3 MODULE_NOT_FOUND instead).
+  No other hardcoded local path remains in the repo (verified by grep).
+
+### Still NOT code-fixable (manual steps, unchanged)
+- **1 live ₹39 order** on a real residential proxy is still required to
+  confirm Juspay's real amount / rrn / utr JSON keys — all 10 tests are
+  simulated.
+- **BotFather token rotation** (`/revoke` → `/token`) is still pending — the
+  token leaked in the v1/v2 zips is still unrotated.
 
 ## P0
 

@@ -89,6 +89,7 @@ flowchart TD
     ├── test_admin_alerts.js        # 7 Real-time admin alert behaviors & rate limiting
     ├── test_full_system_live.js    # 9-Step SIMULATED integration audit on 11,000 account pool (temp DB only)
     ├── test_audit_fixes.js         # Audit fixes verification (P0, P1, P2 & proxy-down simulation)
+    ├── test_v32_double_tap_guard.js # v3.2 behavioural double-tap guard (concurrent I Paid, pending_review, import path)
     └── run_all.js                  # Master test runner & scorecard
 ```
 
@@ -101,9 +102,9 @@ Run the complete test suite across all unit, simulated, and live audit scenarios
 npm test
 ```
 
-### Official Audit Scorecard: **10 / 10 PASSED (100% Pass Rate)**
+### Official Audit Scorecard: **11 / 11 PASSED (100% Pass Rate)**
 
-> Honesty note: tests 1–10 are **SIMULATED** (no live Meesho/Juspay calls, no real
+> Honesty note: tests 1–11 are **SIMULATED** (no live Meesho/Juspay calls, no real
 > payment). Test 9 was previously labelled "LIVE AUDIT" — that was wrong; it is
 > now correctly labelled `SIMULATED`. A single **real live ₹39 order** is still
 > required before this build can be called production-ready, because the real
@@ -119,8 +120,9 @@ npm test
 | 6 | `test_withdrawal_flow.js` | `UNIT / SIMULATED` | User withdrawal request -> Channel 1 button settlement & debiting | **PASSED** |
 | 7 | `test_security_guards.js` | `UNIT / SIMULATED` | **6 Negative Path Guards**: No credit without CHARGED, no credit on wrong amount, no double credit on double tap, over-cap QR never shown, dead proxy zero direct fallback, missing token stops startup | **PASSED** |
 | 8 | `test_admin_alerts.js` | `UNIT / SIMULATED` | **7 Part B Alert Behaviors**: Persistent DB logging, preorder failure alerts, CHARGED order fail with 15-min repeat loop & inline actions, double-spend warnings, heartbeat downtime crash detection, 60s warning rate-limiting grouping, 100% secret redaction | **PASSED** |
-| 10 | `test_audit_fixes.js` | `UNIT / SIMULATED` | **Audit-Fix Verification**: QR via `copy_text` (never `upi://` URL), amount-mismatch & duplicate-UTR guards, manual-refund guards, withdrawal race protection, no ₹39 fallback, strict proxy enforcement, proxy-down prewarmer quarantines ZERO accounts, Juspay amount/UTR extraction across key variants, `ADDRESS_MISSING` refusal, infra-quarantine release, settings cache, UI cleanups | **PASSED** |
+| 10 | `test_audit_fixes.js` | `UNIT / SIMULATED` | **Audit-Fix Verification**: QR via `copy_text` (never `upi://` URL), amount-mismatch & duplicate-UTR guards, manual-refund guards, withdrawal race protection, no ₹39 fallback, strict proxy enforcement, proxy-down prewarmer quarantines ZERO accounts, Juspay amount/UTR extraction across key variants, `ADDRESS_MISSING` refusal, infra-quarantine release, settings cache, UI cleanups, duplicate I Paid short-circuits + per-task lock (Check 9) | **PASSED** |
 | 9 | `test_full_system_live.js` | `SIMULATED` | **Full 9-Step Simulated Integration** on an 11,000-account pool (temp DB, self-seeding when empty; corrupt sessions skipped; both `mobile`/`user_id` and `phone`/`uid` session schemas accepted), in-memory QR engine, Juspay verification hooks, and ledger integrity | **PASSED** |
+| 11 | `test_v32_double_tap_guard.js` | `UNIT / SIMULATED` | **v3.2 Double-Tap Guard (behavioural)**: two concurrent I Paid taps = exactly one credit (₹49 wallet, 2 ledger rows), ordered re-tap keeps DOUBLE_SPEND alert, pending_review tap sends no re-alert, failed tap short-circuits, import script with no argument exits 1 with usage | **PASSED** |
 
 ---
 

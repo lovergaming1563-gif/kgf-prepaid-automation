@@ -9,6 +9,7 @@ const runSecurityGuardsTest = require('./test_security_guards');
 const runAdminAlertsTest = require('./test_admin_alerts');
 const runLiveSystemAudit = require('./test_full_system_live');
 const runAuditFixesTest = require('./test_audit_fixes');
+const runV32DoubleTapTest = require('./test_v32_double_tap_guard');
 
 async function runTestSuite() {
   console.log('════════════════════════════════════════════════════════════════');
@@ -49,6 +50,9 @@ async function runTestSuite() {
 
   // Section 5: Audit Issue Fixes Verification (P0, P1, P2 & Proxy-Down Simulation)
   await runSingle('10. Audit Fixes (UTR, Amount, Refund, Proxy-Down, UI)', 'UNIT / SIMULATED', runAuditFixesTest);
+
+  // Section 6: v3.2 Duplicate "I Paid" Behavioural Guard
+  await runSingle('11. v3.2 Double-Tap Guard (Concurrent I Paid + pending_review + Import Path)', 'UNIT / SIMULATED', runV32DoubleTapTest);
 
   const totalTime = ((Date.now() - suiteStart) / 1000).toFixed(2);
   const passedCount = results.filter(r => r.status === 'PASSED').length;
